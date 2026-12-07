@@ -110,6 +110,17 @@ export class ResultAggregator implements IResultAggregator {
       }
       aggregate.timeStd = Math.sqrt(aggregate.timeStd / successfulExecutions);
 
+      // The mean, minimum, maximum and standard deviation of each counter over the successful executions
+      const counted = resultGroup.filter(result => !result.error && result.counters);
+      for (const key of new Set(counted.flatMap(result => Object.keys(result.counters!)))) {
+        const values = counted.map(result => result.counters![key]).filter(value => value !== undefined);
+        const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+        aggregate[key] = mean;
+        aggregate[`${key}Min`] = Math.min(...values);
+        aggregate[`${key}Max`] = Math.max(...values);
+        aggregate[`${key}Std`] = Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
+      }
+
       // Convert all possible leftover infinity / -infinity back to 0 for backward compatibility
       aggregate.resultsMin = Number.isFinite(aggregate.resultsMin) ? aggregate.resultsMin : 0;
       aggregate.resultsMax = Number.isFinite(aggregate.resultsMax) ? aggregate.resultsMax : 0;

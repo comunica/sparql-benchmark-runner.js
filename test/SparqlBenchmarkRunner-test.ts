@@ -1629,6 +1629,98 @@ describe('SparqlBenchmarkRunner', () => {
     });
   });
 
+  describe('counters', () => {
+    const countersUrl = 'http://localhost:8475/';
+    let bytes: number;
+    let lingering: number;
+
+    beforeEach(() => {
+      bytes = 0;
+      lingering = 0;
+      runner = new SparqlBenchmarkRunner({
+        endpoint,
+        querySets: { a: [ 'Q1', 'Q2' ]},
+        replication: 1,
+        warmup: 0,
+        logger,
+        countersUrl,
+      });
+      jest.spyOn(runner, 'endpointAvailable').mockResolvedValue(true);
+      jest.spyOn(runner, 'sleep').mockResolvedValue();
+      // Each query passes 100 bytes, and another 20 after it ended
+      jest.spyOn(fetcher, 'fetchBindings').mockImplementation(async() => {
+        bytes += 100;
+        lingering = 20;
+        return streamifyArray([ ...mockedResult ]);
+      });
+      jest.spyOn(globalThis, 'fetch').mockImplementation(async(url) => {
+        if (url !== countersUrl) {
+          return <Response>({ ok: true });
+        }
+        const value = bytes;
+        bytes += lingering;
+        lingering = 0;
+        return <Response> <unknown>({ ok: true, json: async() => ({ bytes: value }) });
+      });
+    });
+
+    it('records the difference of the counters once they settled', async() => {
+      const results = await runner.executeAllQueries(1, false);
+
+      expect(results.map(result => result.counters)).toEqual([{ bytes: 120 }, { bytes: 120 }]);
+      // Before Q1: 1 read and 5 equal ones. After each query: 1 read, 1 changed and 5 equal ones.
+      // Before Q2: 1 read, as nothing changed since the counters settled after Q1.
+      expect(jest.mocked(fetch).mock.calls.filter(([ url ]) => url === countersUrl)).toHaveLength(21);
+      expect(runner.sleep).toHaveBeenCalledWith(200);
+    });
+
+    it('does not read counters in warmup', async() => {
+      const results = await runner.executeAllQueries(1, true);
+
+      expect(results).toEqual([]);
+      expect(fetch).not.toHaveBeenCalledWith(countersUrl);
+    });
+
+    it('does not read counters without a counters URL', async() => {
+      runner = new SparqlBenchmarkRunner({ endpoint, querySets: { a: [ 'Q1' ]}, replication: 1, warmup: 0, logger });
+      jest.spyOn(runner, 'endpointAvailable').mockResolvedValue(true);
+      const results = await runner.executeAllQueries(1, false);
+
+      expect(results[0].counters).toBeUndefined();
+      expect(fetch).not.toHaveBeenCalledWith(countersUrl);
+    });
+
+    it('counts counters that are new after a query from zero', async() => {
+      jest.spyOn(runner, 'readCountersSettled')
+        .mockResolvedValueOnce({ bytes: 10 })
+        .mockResolvedValueOnce({ bytes: 30, requests: 2 });
+      const results = await runner.executeAllQueries(1, false);
+
+      expect(results[0].counters).toEqual({ bytes: 20, requests: 2 });
+    });
+
+    it('stops waiting for counters that keep changing', async() => {
+      jest.spyOn(globalThis, 'fetch').mockImplementation(async() =>
+        <Response> <unknown>({ ok: true, json: async() => ({ bytes: bytes++ }) }));
+
+      await expect(runner.readCountersSettled()).resolves.toEqual({ bytes: 300 });
+      expect(logger).toHaveBeenCalledWith('Counters did not settle after 60 seconds');
+    });
+
+    it('throws when the counters cannot be read', async() => {
+      jest.spyOn(globalThis, 'fetch').mockResolvedValue(<Response>({ ok: false, status: 500 }));
+
+      await expect(runner.readCounters())
+        .rejects.toThrow('Could not read the counters at http://localhost:8475/: HTTP status 500');
+    });
+
+    it('compares counters', () => {
+      expect(runner.countersEqual({ a: 1, b: 2 }, { b: 2, a: 1 })).toBe(true);
+      expect(runner.countersEqual({ a: 1 }, { a: 2 })).toBe(false);
+      expect(runner.countersEqual({ a: 1 }, { a: 1, b: 2 })).toBe(false);
+    });
+  });
+
   describe('bindingsToString', () => {
     const bindings: Record<string, RDF.Term> = {
       a: DF.namedNode('ex:a'),

@@ -7,6 +7,11 @@ import type { IAggregateResult, IResult, IResultMetadata, IRunResult } from './R
 import type { IResultAggregator } from './ResultAggregator';
 import { ResultAggregatorComunica } from './ResultAggregatorComunica';
 
+// The number of consecutive equal reads of the counters, spread over the settle time, after which they are settled
+const COUNTERS_SETTLE_POLLS = 5;
+// The number of reads after which counters that keep changing are taken as they are
+const COUNTERS_SETTLE_MAX_POLLS = 300;
+
 /**
  * Executes query sets against a SPARQL endpoint.
  */
@@ -26,9 +31,12 @@ export class SparqlBenchmarkRunner {
   protected readonly invalidateCacheBetweenSetExecutions: boolean;
   protected readonly recoveryQuery?: string;
   protected readonly recordTimestamps: RecordedTimestamps;
+  protected readonly countersUrl?: string;
+  protected readonly countersSettleTime: number;
   public readonly endpointFetcher: SparqlEndpointFetcher;
   protected queryAbortController: AbortController | undefined;
   protected recoveryNeeded = false;
+  protected countersSettled?: Record<string, number>;
 
   public constructor(options: ISparqlBenchmarkRunnerArgs) {
     this.logger = options.logger;
@@ -46,6 +54,8 @@ export class SparqlBenchmarkRunner {
     this.invalidateCacheBetweenSetExecutions = options.invalidateCacheBetweenSetExecutions ?? false;
     this.recoveryQuery = options.recoveryQuery;
     this.recordTimestamps = options.recordTimestamps ?? 'all';
+    this.countersUrl = options.countersUrl;
+    this.countersSettleTime = options.countersSettleTime ?? 1_000;
     this.endpointFetcher = new SparqlEndpointFetcher({
       additionalUrlParams: options.additionalUrlParams,
       timeout: options.timeout,
@@ -148,7 +158,15 @@ export class SparqlBenchmarkRunner {
             await onQuery(queryString);
           }
 
+          const countersBefore = this.countersUrl && !warmup ?
+            await this.readCountersSettled(this.countersSettled) :
+            undefined;
           let result = await this.executeQuery(name, id.toString(), queryString);
+          if (countersBefore) {
+            this.countersSettled = await this.readCountersSettled();
+            result.counters = Object.fromEntries(Object.entries(this.countersSettled)
+              .map(([ key, value ]) => [ key, value - (countersBefore[key] ?? 0) ]));
+          }
           this.recoveryNeeded = Boolean(this.recoveryQuery && result.error);
 
           const querySetMetadata = this.querySetsMetadata?.[name];
@@ -341,6 +359,55 @@ export class SparqlBenchmarkRunner {
   }
 
   /**
+   * Read the counters at the counters URL.
+   */
+  public async readCounters(): Promise<Record<string, number>> {
+    const response = await fetch(this.countersUrl!);
+    if (!response.ok) {
+      throw new Error(`Could not read the counters at ${this.countersUrl}: HTTP status ${response.status}`);
+    }
+    return <Record<string, number>> await response.json();
+  }
+
+  /**
+   * Read the counters once they have not changed for the settle time,
+   * so that requests that outlive a query, such as those that the endpoint aborts, count for that query.
+   * @param settled Counters that settled before, which need no waiting if they are unchanged.
+   */
+  public async readCountersSettled(settled?: Record<string, number>): Promise<Record<string, number>> {
+    let counters = await this.readCounters();
+    if (settled && this.countersEqual(counters, settled)) {
+      return counters;
+    }
+    let equalPolls = 0;
+    for (let poll = 0; equalPolls < COUNTERS_SETTLE_POLLS; poll++) {
+      if (poll === COUNTERS_SETTLE_MAX_POLLS) {
+        this.log(`Counters did not settle after ${Math.round(poll * this.countersSettleTime / COUNTERS_SETTLE_POLLS / 1_000)} seconds`);
+        break;
+      }
+      await this.sleep(this.countersSettleTime / COUNTERS_SETTLE_POLLS);
+      const next = await this.readCounters();
+      if (this.countersEqual(next, counters)) {
+        equalPolls++;
+      } else {
+        counters = next;
+        equalPolls = 0;
+      }
+    }
+    return counters;
+  }
+
+  /**
+   * Check if two sets of counters are equal.
+   * @param countersA Counters.
+   * @param countersB Counters.
+   */
+  public countersEqual(countersA: Record<string, number>, countersB: Record<string, number>): boolean {
+    const keys = Object.keys(countersA);
+    return keys.length === Object.keys(countersB).length && keys.every(key => countersA[key] === countersB[key]);
+  }
+
+  /**
    * Sleep for a given amount of time.
    * @param durationMs A duration in milliseconds.
    */
@@ -429,6 +496,17 @@ export interface ISparqlBenchmarkRunnerArgs {
    * One timestamp per result takes much memory and output for queries with millions of results.
    */
   recordTimestamps?: RecordedTimestamps;
+  /**
+   * URL of a JSON object of numeric counters, such as the bytes that a proxy between the endpoint and its sources
+   * passed on, which is read before and after each query execution, but not in warmup.
+   * The difference of each counter is added to the result of the execution, in its counters.
+   */
+  countersUrl?: string;
+  /**
+   * The time in milliseconds that the counters must stay unchanged before and after a query execution,
+   * so that they include requests that outlive a query, which defaults to 1 second.
+   */
+  countersSettleTime?: number;
 }
 
 export interface IRunOptions {

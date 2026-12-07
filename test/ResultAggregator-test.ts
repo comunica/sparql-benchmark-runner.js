@@ -76,6 +76,28 @@ describe('ResultAggregator', () => {
       ];
     });
 
+    it('produces the mean, minimum, maximum and deviation of counters over successful executions', () => {
+      const counted: IResult[] = [
+        { ...results[0], counters: { bytes: 10, requests: 1 }},
+        { ...results[0], counters: { bytes: 30 }},
+        { ...results[0], error: exampleError, counters: { bytes: 1_000 }},
+        { ...results[0] },
+      ];
+      const [ aggregate ] = aggregator.aggregateResults(counted);
+
+      expect(aggregate).toMatchObject({
+        bytes: 20,
+        bytesMin: 10,
+        bytesMax: 30,
+        bytesStd: 10,
+        requests: 1,
+        requestsMin: 1,
+        requestsMax: 1,
+        requestsStd: 0,
+      });
+      expect(aggregate.counters).toBeUndefined();
+    });
+
     it('produces the aggregate across one result', () => {
       const resultInput = [ results[0] ];
       const expected: IAggregateResult[] = [{

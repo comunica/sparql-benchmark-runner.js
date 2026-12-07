@@ -96,6 +96,18 @@ async function main(): Promise<void> {
         description: 'SELECT or ASK query that must succeed after a failed query, before the next query is executed',
         string: true,
       },
+      countersUrl: {
+        type: 'string',
+        description: 'URL of a JSON object of numeric counters to read before and after each query execution',
+        string: true,
+      },
+      countersSettleTime: {
+        type: 'number',
+        default: 1,
+        description: 'Seconds that the counters must stay unchanged before and after a query execution',
+        coerce: (arg: number) => arg * 1_000,
+        number: true,
+      },
       timestamps: {
         choices: <const>[ 'all', 'first', 'none' ],
         default: <const>'all',
@@ -120,6 +132,8 @@ async function main(): Promise<void> {
     invalidateCacheBetweenSetExecutions: args.invalidateCacheAfterQuerySet,
     recoveryQuery: args.recoveryQuery,
     recordTimestamps: args.timestamps,
+    countersUrl: args.countersUrl,
+    countersSettleTime: args.countersSettleTime,
   });
 
   const results: IRunResult = await runner.runWithRawResults();

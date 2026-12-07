@@ -78,6 +78,10 @@ Options:
                  before the next query is executed                       [string]
   --timestamps   Record the time of every result, of the first result only, or
                  of none     [choices: "all", "first", "none"] [default: "all"]
+  --countersUrl  URL of a JSON object of numeric counters to read before and
+                 after each query execution                              [string]
+  --countersSettleTime  Seconds that the counters must stay unchanged before and
+                 after a query execution                  [number] [default: 1]
   ----help
 ```
 An example input is the following.
@@ -140,6 +144,19 @@ By default, the time of every result of every execution is recorded, for the `ti
 For queries with millions of results, this takes much memory and makes the output files large.
 `--timestamps first` (or `recordTimestamps: 'first'` in the library) only records the time of the first result,
 and `--timestamps none` records none.
+
+### Counters
+
+Some measures of a query execution can only be read elsewhere,
+such as the bytes that a proxy between the endpoint and its sources passed on.
+With `--countersUrl` (or `countersUrl` in the library), the runner reads a JSON object of numeric counters from that URL
+before and after each query execution, outside the warmup rounds,
+and records the difference of each counter in the `counters` of the raw result of that execution.
+The aggregated results have the mean of each counter over the successful executions,
+with its minimum, maximum and standard deviation, such as `bytes`, `bytesMin`, `bytesMax` and `bytesStd`.
+
+As requests can outlive a query, such as those that the endpoint aborts after the query ends,
+the counters are only read once they have not changed for one second, or for `--countersSettleTime` seconds.
 
 ### Sequence Metadata
 
