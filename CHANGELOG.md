@@ -1,6 +1,12 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+<a name="v5.7.0"></a>
+## [v5.7.0](https://github.com/comunica/sparql-benchmark-runner.js/compare/v5.6.0...v5.7.0) - 2026-12-09
+
+### Changed
+* [Update fetch-sparql-endpoint to 7 (#25)](https://github.com/comunica/sparql-benchmark-runner.js/commit/25cc4ba8a91a89c3a69085320ff2281a1aea529d)
+
 <a name="v5.6.0"></a>
 ## [v5.6.0](https://github.com/comunica/sparql-benchmark-runner.js/compare/v5.5.0...v5.6.0) - 2026-12-09
 
