@@ -1,6 +1,12 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+<a name="v5.6.0"></a>
+## [v5.6.0](https://github.com/comunica/sparql-benchmark-runner.js/compare/v5.5.0...v5.6.0) - 2026-12-09
+
+### Added
+* [Add counters that are read before and after each query (#24)](https://github.com/comunica/sparql-benchmark-runner.js/commit/1d681d01b1e6331a2ed1d705b9b194d14a004696)
+
 <a name="v5.5.0"></a>
 ## [v5.5.0](https://github.com/comunica/sparql-benchmark-runner.js/compare/v5.4.0...v5.5.0) - 2026-11-15
 
