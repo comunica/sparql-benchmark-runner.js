@@ -346,7 +346,7 @@ export class SparqlBenchmarkRunner {
     const hrstart = process.hrtime();
     for (;;) {
       try {
-        const [ , stream ] = await this.endpointFetcher
+        const [ , , stream ] = await this.endpointFetcher
           .fetchRawStream(this.endpoint, this.recoveryQuery!, 'application/sparql-results+json');
         await new Promise((resolve, reject) => stream.on('error', reject).on('end', resolve).resume());
         break;
