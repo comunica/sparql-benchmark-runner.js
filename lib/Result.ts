@@ -14,6 +14,8 @@ export interface IResult extends IResultMetadata {
   time: number;
   timestamps: number[];
   error?: Error;
+  // The difference of each counter at the counters URL from before to after the query, if configured.
+  counters?: Record<string, number>;
 }
 
 /**
