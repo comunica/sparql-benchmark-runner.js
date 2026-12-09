@@ -11,7 +11,7 @@ const DF = new DataFactory();
 
 const fetcher = <fetchSparqlEndpoint.SparqlEndpointFetcher> <unknown> {
   fetchBindings: () => Promise.resolve(streamifyArray([])),
-  fetchRawStream: () => Promise.resolve([ 'application/sparql-results+json', streamifyArray([]) ]),
+  fetchRawStream: () => Promise.resolve([ 'application/sparql-results+json', undefined, streamifyArray([]) ]),
 };
 
 jest.mock<typeof fetchSparqlEndpoint>('fetch-sparql-endpoint', () => (<typeof fetchSparqlEndpoint> <unknown> {
@@ -964,7 +964,7 @@ describe('SparqlBenchmarkRunner', () => {
       });
       jest.spyOn(fetcher, 'fetchRawStream').mockImplementation(async(_endpoint, query) => {
         calls.push(query);
-        return [ 'application/sparql-results+json', streamifyArray([ '{}' ]) ];
+        return [ 'application/sparql-results+json', undefined, streamifyArray([ '{}' ]) ];
       });
 
       const results = runner.executeAllQueries(1, false);
@@ -1615,7 +1615,7 @@ describe('SparqlBenchmarkRunner', () => {
     it('retries until the recovery query succeeds', async() => {
       jest.spyOn(fetcher, 'fetchRawStream')
         .mockRejectedValueOnce(new Error('connection refused'))
-        .mockResolvedValueOnce([ '', new Readable({
+        .mockResolvedValueOnce([ '', undefined, new Readable({
           read() {
             this.destroy(new Error('stream failed'));
           },
