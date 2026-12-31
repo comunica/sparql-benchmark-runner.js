@@ -33,8 +33,8 @@ describe('SparqlBenchmarkRunner', () => {
   };
 
   // The empty result hash, that should be returned every time no results are produced
-  const emptyResultHash = 'd41d8cd98f00b204e9800998ecf8427e';
-  const mockedResultHash = 'a1c1cffcb47a30b77b9a1be0d6882b82';
+  const emptyResultHash = '0000000000000000';
+  const mockedResultHash = '366c476495cacf4a';
   const mockedResult: Record<string, RDF.Term>[] = [
     { a: DF.namedNode('ex:a') },
     { b: DF.namedNode('ex:b') },
@@ -1221,7 +1221,7 @@ describe('SparqlBenchmarkRunner', () => {
           id: '0',
           name: 'a',
           results: 2,
-          hash: 'c53f4ebe9b2a50bc2b52fd88a5d503e1',
+          hash: 'ed7784feb4ada3ce',
           timestamps: [ 3, 4 ],
           error: expectedError,
         },
