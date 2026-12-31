@@ -1,7 +1,7 @@
-import { createHash, type Hash } from 'node:crypto';
 import type * as RDF from '@rdfjs/types';
 import { SparqlEndpointFetcher } from 'fetch-sparql-endpoint';
 import { termToString } from 'rdf-string';
+import { BindingsHash } from './BindingsHash';
 import type { IQuerySetMetadata } from './QueryLoader';
 import type { IAggregateResult, IResult, IResultMetadata, IRunResult } from './Result';
 import type { IResultAggregator } from './ResultAggregator';
@@ -24,7 +24,6 @@ export class SparqlBenchmarkRunner {
   protected readonly warmup: number;
   protected readonly querySets: Record<string, string[]>;
   protected readonly querySetsMetadata?: Record<string, IQuerySetMetadata>;
-  protected readonly bindingsHashAlgorithm: string;
   protected readonly logger?: (message: string) => void;
   protected readonly resultAggregator: IResultAggregator;
   protected readonly availabilityCheckTimeout: number;
@@ -49,7 +48,6 @@ export class SparqlBenchmarkRunner {
     this.warmup = options.warmup;
     this.timeout = options.timeout;
     this.requestDelay = options.requestDelay;
-    this.bindingsHashAlgorithm = 'md5';
     this.availabilityCheckTimeout = options.availabilityCheckTimeout ?? 10_000;
     this.invalidateCacheBetweenSetExecutions = options.invalidateCacheBetweenSetExecutions ?? false;
     this.recoveryQuery = options.recoveryQuery;
@@ -213,7 +211,7 @@ export class SparqlBenchmarkRunner {
    */
   public async executeQuery(name: string, id: string, queryString: string): Promise<IResult> {
     let timeoutHandle: NodeJS.Timeout | undefined;
-    const bindingsStrings: string[] = [];
+    const bindingsHash = new BindingsHash();
     const hrstart = process.hrtime();
 
     const result: IResult = {
@@ -251,7 +249,7 @@ export class SparqlBenchmarkRunner {
               result.timestamps.push(Math.round(this.countTime(hrstart)));
             }
             result.results++;
-            bindingsStrings.push(this.bindingsToString(bindings));
+            bindingsHash.add(this.bindingsToString(bindings));
           })
           .on('end', resolve).on('error', reject)).catch(reject);
     });
@@ -267,11 +265,7 @@ export class SparqlBenchmarkRunner {
     this.queryAbortController = undefined;
     result.time = Math.round(this.countTime(hrstart));
 
-    const bindingsHash: Hash = createHash(this.bindingsHashAlgorithm, { encoding: 'utf-8' });
-    for (const bindingsString of bindingsStrings.sort((bindA, bindB) => bindA.localeCompare(bindB))) {
-      bindingsHash.update(bindingsString);
-    }
-    result.hash = bindingsHash.digest('hex');
+    result.hash = bindingsHash.digest();
 
     return result;
   }

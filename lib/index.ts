@@ -1,3 +1,4 @@
+export * from './BindingsHash';
 export * from './QueryLoader';
 export * from './QueryLoaderFile';
 export * from './Result';
